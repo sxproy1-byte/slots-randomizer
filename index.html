@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سلوت عشوائي - Stake</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --gold: #f5c842;
+    --gold-dark: #c9a020;
+    --bg: #0d0d0d;
+    --card: #161616;
+    --card2: #1e1e1e;
+    --border: #2a2a2a;
+    --text: #f0f0f0;
+    --muted: #888;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Cairo', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 40px;
+    overflow-x: hidden;
+  }
+
+  .header { text-align: center; margin-bottom: 28px; }
+  .header .logo { font-size: 13px; font-weight: 600; letter-spacing: 4px; color: var(--gold); text-transform: uppercase; margin-bottom: 6px; }
+  .header h1 { font-size: 30px; font-weight: 900; color: #fff; line-height: 1.1; }
+  .header .subtitle { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 480px; margin-bottom: 20px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; text-align: center; }
+  .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; letter-spacing: 1px; text-transform: uppercase; }
+  .stat-val { font-size: 28px; font-weight: 900; color: var(--gold); }
+
+  .spin-btn {
+    display: block; width: 100%; max-width: 480px; padding: 18px;
+    font-family: 'Cairo', sans-serif; font-size: 18px; font-weight: 700;
+    cursor: pointer; border-radius: 16px; border: none;
+    background: linear-gradient(135deg, var(--gold) 0%, var(--gold-dark) 100%);
+    color: #0d0d0d; margin-bottom: 20px;
+    transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+    box-shadow: 0 4px 20px rgba(245,200,66,0.3);
+    position: relative; overflow: hidden;
+  }
+  .spin-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(245,200,66,0.45); }
+  .spin-btn:active:not(:disabled) { transform: scale(0.97); }
+  .spin-btn:disabled { opacity: 0.35; cursor: not-allowed; background: #444; box-shadow: none; }
+
+  /* Card shuffle area */
+  .shuffle-area {
+    width: 100%; max-width: 480px; height: 120px;
+    position: relative; margin-bottom: 20px;
+    display: none;
+  }
+  .shuffle-area.active { display: block; }
+
+  .card-item {
+    position: absolute;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+    border: 1px solid var(--gold-dark);
+    border-radius: 10px;
+    width: 80px; height: 100px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 700; color: var(--gold);
+    text-align: center; padding: 6px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    transition: transform 0.15s ease, left 0.2s ease, top 0.2s ease;
+    cursor: default;
+    line-height: 1.3;
+  }
+  .card-item::before {
+    content: '🎰';
+    display: block;
+    font-size: 20px;
+    margin-bottom: 4px;
+  }
+
+  /* Result Card */
+  .result-card {
+    background: var(--card); border: 1px solid var(--gold-dark);
+    border-radius: 20px; padding: 28px 24px; width: 100%; max-width: 480px;
+    margin-bottom: 20px; display: none; text-align: center;
+    box-shadow: 0 0 40px rgba(245,200,66,0.15);
+  }
+  .result-card.show { display: block; animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+  @keyframes popIn { 0% { transform: scale(0.7) rotate(-3deg); opacity: 0; } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
+  .result-label { font-size: 11px; color: var(--gold); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 12px; }
+  .result-name { font-size: 26px; font-weight: 900; color: #fff; line-height: 1.2; }
+  .result-name.reveal { animation: reveal 0.5s ease; }
+  @keyframes reveal {
+    0% { transform: rotateY(90deg); opacity: 0; }
+    100% { transform: rotateY(0deg); opacity: 1; }
+  }
+  .session-note { margin-top: 10px; font-size: 12px; color: var(--muted); }
+
+  /* Particles */
+  .particle {
+    position: fixed; pointer-events: none; z-index: 999;
+    width: 8px; height: 8px; border-radius: 50%;
+    animation: particleFly 1s ease-out forwards;
+  }
+  @keyframes particleFly {
+    0% { transform: translate(0,0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+  }
+
+  /* History */
+  .recent-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 20px; width: 100%; max-width: 480px; display: none; }
+  .recent-card.show { display: block; }
+  .recent-title { font-size: 12px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 14px; font-weight: 600; }
+  .recent-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--text); font-weight: 600; }
+  .recent-item:last-child { border-bottom: none; }
+  .recent-num { width: 24px; height: 24px; border-radius: 50%; background: var(--card2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); flex-shrink: 0; }
+
+  .bottom-note { margin-top: 16px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  @keyframes cardFlip {
+    0% { transform: rotateY(0deg) translateY(0px); }
+    25% { transform: rotateY(90deg) translateY(-20px); }
+    50% { transform: rotateY(180deg) translateY(0px); }
+    75% { transform: rotateY(270deg) translateY(-10px); }
+    100% { transform: rotateY(360deg) translateY(0px); }
+  }
+  .flipping { animation: cardFlip 0.4s ease infinite; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">🎰 Stake Casino</div>
+  <h1>سلوت عشوائي</h1>
+  <div class="subtitle" id="load-status">جاري التحميل...</div>
+</div>
+
+<div class="stats-row" id="stats-row" style="display:none">
+  <div class="stat-card">
+    <div class="stat-label">إجمالي الألعاب</div>
+    <div class="stat-val" id="total-games">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">هذه الجلسة</div>
+    <div class="stat-val" id="session-count">0</div>
+  </div>
+</div>
+
+<a href="multiplier.html" style="display:block;width:100%;max-width:480px;padding:14px;font-family:Cairo,sans-serif;font-size:15px;font-weight:700;cursor:pointer;border-radius:14px;border:1px solid #2a2a2a;background:#161616;color:#f5c842;margin-bottom:12px;text-align:center;text-decoration:none;">🚀 اختيار الاكس العشوائي</a>
+<button class="spin-btn" id="spin-btn" disabled>🎲 اختر سلوت عشوائي</button>
+
+<!-- Card shuffle visual -->
+<div class="shuffle-area" id="shuffle-area"></div>
+
+<div class="result-card" id="result-card">
+  <div class="result-label">✦ السلوت المختار ✦</div>
+  <div class="result-name" id="result-name">—</div>
+  <div class="session-note">لن يظهر مجدداً في هذه الجلسة</div>
+</div>
+
+<div class="recent-card" id="recent-list">
+  <div class="recent-title">⏱ آخر النتائج</div>
+  <div id="recent-items"></div>
+</div>
+
+<div class="bottom-note" id="refresh-note"></div>
+
+<script>
+const SLOTS_RAW = [
+  {name:"Le Hooligan"}, {name:"Five Horsemen"}, {name:"Big Bass Rock and Roll"},
+  {name:"Fist of Demolition"}, {name:"Le Catcher"}, {name:"Gates of Heaven 1000"},
+  {name:"Waylanders Forge"}, {name:"Big Duck Bonanza"}, {name:"Voodoo Bayou"},
+  {name:"Angel of Asgard"}, {name:"Puffer Stacks 3"}, {name:"Egyptian Coins"},
+  {name:"Hel's Domain"}, {name:"Drop the Neta"}, {name:"Midas 1000"},
+  {name:"Wanted Salvation"}, {name:"Dragonspire Frostfall"}, {name:"Lucky Phoenix Megaways"},
+  {name:"Mother Clucker"}, {name:"Puppet Master"}, {name:"Sweet Fiesta"},
+  {name:"Dragon Doubles"}, {name:"Gym Rat"}, {name:"Tavern Drop"},
+  {name:"Professor Lightning"}, {name:"Big Bass Boom"}, {name:"Mine Drop"},
+  {name:"Sweet Fiesta 1000"}, {name:"Dragonspire"}, {name:"Rack City Riches"},
+  {name:"Gold Portals"}, {name:"Bank Basher"}, {name:"Elemental Ways"},
+  {name:"Tome of Hades"}, {name:"Le Rapper"}, {name:"Dog Mansion Megaways"},
+  {name:"Angel vs Sinner Eternal Battle"}, {name:"The Haunted Circus"},
+  {name:"Gummy Drop 1000"}, {name:"Bounty Rush"}, {name:"Gates of Heaven"},
+  {name:"Ghost Blade"}, {name:"Fortune Encore"}, {name:"Wizard 2000"},
+  {name:"Transylvania Mania"}, {name:"Drop the Boss"}, {name:"Flaming Mummy"},
+  {name:"Harakiri"}, {name:"Tiki Time Extreme"}, {name:"Wild Storm"},
+  {name:"Jewel Bonanza"}, {name:"Coins of the Sea"}, {name:"Miko"},
+  {name:"Big Bass and the Gold Ness Monster"}, {name:"Honey Money"},
+  {name:"Blood Moon Bounty"}, {name:"Angry Balls"}, {name:"Chicken Delivery"},
+  {name:"Duck Cult"}, {name:"Rooster's Reloaded"}, {name:"Da Goat"},
+  {name:"Axe Fight 98"}, {name:"Bison Spirit"}, {name:"Cut n Crash"},
+  {name:"Knucklehead Brothers"}, {name:"Magician Wilds"}, {name:"Phoenix 1000"},
+  {name:"Blackjack 100"}, {name:"Boom!"}, {name:"Cat Burglar"},
+  {name:"Drac's Stacks"}, {name:"Pudding Bonanza"}, {name:"Sugar Twist"},
+  {name:"Yeti Link"}, {name:"Ancient Mystery"}, {name:"Farm Up"}, {name:"Wanted Hunted"}, {name:"Ctrl Alt Delete"},
+  {name:"Eternal Outlaw"}, {name:"The Frontier"}, {name:"Thunder vs Underworld"},
+  {name:"Bank Blast"}, {name:"Fat Fruits"}, {name:"Gates of Eddie Super Button"},
+  {name:"Knight Fall"}, {name:"Da Hacker"}, {name:"Solar Girl"},
+  {name:"Sour Shock"}, {name:"Bottlecap Blitz"}, {name:"Clash of Titans"},
+  {name:"Dog House 100 Dog Left Behind"}, {name:"Lokis Vault"},
+  {name:"Mouse Ananza"}, {name:"Castle of Ymir"}, {name:"Darts 100000"},
+  {name:"Dont Hesi"}, {name:"Candy Blitz Boom"}, {name:"Deep Key Dive"},
+  {name:"Bonsai Banzai"}, {name:"Gift Bonanza"}, {name:"Arctic Mysteries"},
+  {name:"Bone and Bullets"}, {name:"Candy Dream"}, {name:"Groove Guardians"},
+  {name:"Lazy Knight"}, {name:"Merlin's Megaways"}, {name:"Pigeon Mail"},
+  {name:"Red Robin"}, {name:"Toilet Rolls"}, {name:"Carnival Wheel"},
+  {name:"Sword Drop"}, {name:"Zeus Goes Bananas Hold n Win"},
+  {name:"Lab Leak"}, {name:"Magic Phoenix"}, {name:"Potions"},
+  {name:"Rooster Returns"}, {name:"Sugar Gates"}, {name:"Toon Pilot"},
+  {name:"Viking Drop"}, {name:"Wizard 1000"}, {name:"Dragon's Hoard"},
+  {name:"Jokers & Diamonds"}, {name:"Neon Debut"}, {name:"Valhalla 1000"},
+  {name:"Wheel of Wonders"}, {name:"Wild Voltage"}, {name:"Cult of Cash Winsafe"},
+  {name:"Eggventure"}, {name:"Gambit"}, {name:"Lazy Pirate"},
+  {name:"Puffer Stacks 2"}, {name:"Rooster's Revenge"}, {name:"Round Robin"},
+  {name:"The Big Bank"}, {name:"The Deep"}, {name:"Wild West Bounty"},
+  {name:"Wild West Express"}, {name:"Gods 10000"}, {name:"Afternoon Nap"},
+  {name:"Airstrike 2"}, {name:"Battle of Gods"}, {name:"Chaos Knight"},
+  {name:"Crazy Chef"}, {name:"Dream Princess"}, {name:"El Vikings"},
+  {name:"Gates of Gladius"}, {name:"Hex Appeal"}, {name:"Orbs of Magic"},
+  {name:"Pixel Quest"}, {name:"Solar Eclipse"}, {name:"Wings of Valhalla"},
+  {name:"Witches Cauldron"}, {name:"Wizard Boom"}, {name:"Xmas Link"},
+  {name:"Deadly Outlaw"}, {name:"Frenzy"}, {name:"Gates of Athena"},
+  {name:"Lucky Man's Chamber"}, {name:"Motorways"}, {name:"Puffer at Dawn"},
+  {name:"Ritual"}, {name:"Tipsy Yeti Megaways"}, {name:"Trickster"},
+  {name:"Disco Candy"}, {name:"Farmageddon"}, {name:"Festive Frost"},
+  {name:"Dead Code Glitch Gain"}, {name:"Knight Shift"}, {name:"Magic Stacks"},
+  {name:"Marry Me"}, {name:"Mystery Circus"}, {name:"Pixel Castle"},
+  {name:"Candy Pantry"}, {name:"Starlight Fever"},
+  {name:"WWW"}, {name:"Super Wild Cat"}, {name:"Wild Don Donkey"},
+  {name:"Yokai"}, {name:"Zoo Safari"}, {name:"Boom Town"},
+  {name:"Cupidon in Paris"}, {name:"Dragon Duel"}, {name:"Click Cloning Factory"},
+  {name:"Fireball"}, {name:"Forged in Fire"}, {name:"Forged in Plasma"},
+  {name:"Fruit Market"}, {name:"God Mode Throne of Zeus"}, {name:"Ham Busters"},
+  {name:"Hen's Night"}, {name:"Lazy Viking"}, {name:"Legend of the Pantheon"},
+  {name:"Link Quest"}, {name:"Mines Pro"}, {name:"Mooning"},
+  {name:"Pixel Farm"}, {name:"Puffer Stacks"}, {name:"Roman Bonanza"},
+  {name:"Space Party 1024"}, {name:"Spark Fortune"},
+  {name:"The Ring Master's Whopping Wins"}, {name:"This is Fine"},
+  {name:"Three Dragons"}, {name:"Viking 1000"}, {name:"Wild Goose Chase"},
+  {name:"Wild Ruin"}, {name:"Wizard Shop"}, {name:"Zeus God of Thunder"},
+  {name:"Akimbo Outlaw"}, {name:"Aztec Bounty"}, {name:"Biker Bucks"},
+  {name:"Block Puzzle Mania"}, {name:"Cash Stacks"}, {name:"Chameleon Bonaparte"},
+  {name:"Farm & Merge"}, {name:"Football 2026"},
+  {name:"Dr Funkenstein and His Monsters"}, {name:"Gold Mine Monsters"},
+  {name:"Honey Dragon"}, {name:"Hot College"}, {name:"Huff & Puff"},
+  {name:"King's Tribute"}, {name:"Last Legend"}, {name:"Massive X"},
+  {name:"Mr Cheesy"}, {name:"Multi Vision"}, {name:"Mutagenesis Mayhem"},
+  {name:"Ninja Rabbit"}, {name:"Penguins Can Fly"}, {name:"Pirate's Boom"},
+  {name:"Roulette 100000"}, {name:"Sakura Samurai"}, {name:"Samurai Dogs"},
+  {name:"Space Knight Merge Up"}, {name:"Supersize"}, {name:"Switchcraft"},
+  {name:"Sword Fight"}, {name:"System Infiltration"}, {name:"The Big Top"},
+  {name:"The Family Death"}, {name:"Truck Mania"}, {name:"Wild Frontier"},
+  {name:"Wildwood Fortune"}, {name:"Witchy Wilds"}, {name:"Wobble Royale"},
+  {name:"Airstrike"}, {name:"Baking Jackpots"}, {name:"Balance"},
+  {name:"Big Boom"}, {name:"Big Lunker Bass Clusters"}, {name:"Bird Duels"},
+  {name:"Blackhole"}, {name:"Blackjack Lite"}, {name:"Blackout Deluxe"},
+  {name:"Bling King Camel"}, {name:"Bluebeard's Treasure"}, {name:"Box Bonanza"},
+  {name:"Candy Clash"}, {name:"Castle Cluster"}, {name:"Chocolate 98"},
+  {name:"Crazy Spin"}, {name:"Crowd Rush"}, {name:"Crown Quest"},
+  {name:"Cyber Ronin"}, {name:"Deep Ocean Treasures"}, {name:"Desert Veil"},
+  {name:"Donut Pop"}, {name:"Dragon 1000"},
+  {name:"Drago's Kingdom"}, {name:"Dungeon Run"}, {name:"Dust Devil"},
+  {name:"Eddies Vaults"}, {name:"Experiment X"}, {name:"5 Little Pigs"},
+  {name:"Sketchbook Possession"}, {name:"Crash Pool"}, {name:"Briar Witch"},
+  {name:"Hog Harvest"}, {name:"Queen of Desire"},
+  {name:"Arctic Tower"}, {name:"Cherry on Top"}, {name:"God of Dead"},
+  {name:"Cats vs Dogs"}, {name:"Eye of Osiris"}, {name:"Pack Mayhem"},
+  {name:"Katana Gold"}, {name:"Golden Shoes Showdown"}, {name:"Candy Royal"},
+  {name:"Tropical Market"}, {name:"Trident Fortune"}, {name:"Sticky Dudes"}
+];
+
+let sessionUsed = new Set();
+let history = [];
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+// ---- Sound functions ----
+function playCardFlip() {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.connect(g); g.connect(ctx.destination);
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(800, ctx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + 0.08);
+  g.gain.setValueAtTime(0.15, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+  o.start(ctx.currentTime);
+  o.stop(ctx.currentTime + 0.08);
+}
+
+function playWhoosh() {
+  const bufSize = ctx.sampleRate * 0.3;
+  const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(2000, ctx.currentTime);
+  filter.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.3);
+  filter.Q.value = 1.5;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.4, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+  src.connect(filter); filter.connect(g); g.connect(ctx.destination);
+  src.start(); src.stop(ctx.currentTime + 0.3);
+}
+
+function playWin() {
+  const notes = [523, 659, 784, 1047];
+  notes.forEach((freq, i) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.type = 'sine';
+    const t = ctx.currentTime + i * 0.12;
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.3, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.start(t);
+    o.stop(t + 0.35);
+  });
+}
+
+// ---- Card shuffle visuals ----
+function spawnCards(names) {
+  const area = document.getElementById('shuffle-area');
+  area.innerHTML = '';
+  area.classList.add('active');
+  const count = Math.min(6, names.length);
+  const areaW = Math.min(480, window.innerWidth - 32);
+
+  for (let i = 0; i < count; i++) {
+    const card = document.createElement('div');
+    card.className = 'card-item flipping';
+    card.textContent = names[i].name;
+    card.style.left = (i * (areaW / count)) + 'px';
+    card.style.top = Math.random() * 20 + 'px';
+    card.style.animationDelay = (i * 0.07) + 's';
+    card.style.zIndex = i;
+    area.appendChild(card);
+  }
+}
+
+function shuffleCards() {
+  const area = document.getElementById('shuffle-area');
+  const cards = area.querySelectorAll('.card-item');
+  const areaW = Math.min(480, window.innerWidth - 32);
+  cards.forEach((card) => {
+    const newLeft = Math.random() * (areaW - 80);
+    const newTop = Math.random() * 20;
+    card.style.left = newLeft + 'px';
+    card.style.top = newTop + 'px';
+  });
+}
+
+function hideCards() {
+  const area = document.getElementById('shuffle-area');
+  const cards = area.querySelectorAll('.card-item');
+  cards.forEach((card, i) => {
+    setTimeout(() => {
+      card.style.transition = 'transform 0.3s ease, opacity 0.3s ease';
+      card.style.transform = 'translateY(-150px) rotate(' + (Math.random()*40-20) + 'deg)';
+      card.style.opacity = '0';
+    }, i * 50);
+  });
+  setTimeout(() => { area.classList.remove('active'); area.innerHTML = ''; }, 600);
+}
+
+// ---- Particles ----
+function spawnParticles(x, y) {
+  const colors = ['#f5c842','#fff','#ff6b6b','#4ecdc4','#a8e063'];
+  for (let i = 0; i < 20; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 80 + Math.random() * 120;
+    p.style.cssText = `left:${x}px;top:${y}px;background:${colors[Math.floor(Math.random()*colors.length)]};--dx:${Math.cos(angle)*dist}px;--dy:${Math.sin(angle)*dist}px;`;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 1000);
+  }
+}
+
+// ---- Core ----
+function getRandom(slots, used) {
+  const available = slots.filter(s => !used.has(s.name));
+  if (available.length === 0) return null;
+  return available[Math.floor(Math.random() * available.length)];
+}
+
+function updateStats() {
+  document.getElementById('total-games').textContent = SLOTS_RAW.length;
+  document.getElementById('session-count').textContent = sessionUsed.size;
+  document.getElementById('stats-row').style.display = '';
+  const avail = SLOTS_RAW.filter(s => !sessionUsed.has(s.name)).length;
+  const btn = document.getElementById('spin-btn');
+  if (avail === 0) {
+    btn.disabled = true;
+    btn.textContent = '✅ تم عرض كل الألعاب!';
+  } else {
+    btn.disabled = false;
+    btn.textContent = '🎲 اختر سلوت عشوائي';
+  }
+}
+
+function updateHistory() {
+  const list = document.getElementById('recent-list');
+  if (history.length === 0) { list.classList.remove('show'); return; }
+  list.classList.add('show');
+  document.getElementById('recent-items').innerHTML = history.slice(-5).reverse()
+    .map((s, i) => `<div class="recent-item"><span class="recent-num">${i+1}</span>${s.name}</div>`).join('');
+}
+
+function spin() {
+  if (ctx.state === 'suspended') ctx.resume();
+  const btn = document.getElementById('spin-btn');
+  btn.disabled = true;
+  document.getElementById('result-card').classList.remove('show');
+
+  // pick random subset for card visuals
+  const shuffled = [...SLOTS_RAW].sort(() => Math.random() - 0.5).slice(0, 6);
+  spawnCards(shuffled);
+  playWhoosh();
+
+  let flips = 0;
+  const totalFlips = 16;
+
+  const interval = setInterval(() => {
+    flips++;
+    if (flips % 3 === 0) { shuffleCards(); playCardFlip(); }
+
+    if (flips >= totalFlips) {
+      clearInterval(interval);
+      const chosen = getRandom(SLOTS_RAW, sessionUsed);
+      if (!chosen) { hideCards(); updateStats(); return; }
+
+      hideCards();
+
+      setTimeout(() => {
+        const nameEl = document.getElementById('result-name');
+        nameEl.textContent = chosen.name;
+        nameEl.className = 'result-name reveal';
+        document.getElementById('result-card').classList.add('show');
+
+        // win sound + particles
+        playWin();
+        const rect = document.getElementById('result-card').getBoundingClientRect();
+        spawnParticles(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+        sessionUsed.add(chosen.name);
+        history.push(chosen);
+        updateStats();
+        updateHistory();
+      }, 400);
+    }
+  }, 120);
+}
+
+document.getElementById('spin-btn').addEventListener('click', spin);
+document.getElementById('load-status').textContent = 'آخر تحديث: ' + new Date().toLocaleTimeString('ar');
+document.getElementById('refresh-note').textContent = SLOTS_RAW.length + ' لعبة متاحة';
+updateStats();
+</script>
+</body>
+</html>
